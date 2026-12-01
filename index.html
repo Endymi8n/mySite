@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>電影光影膠捲版・明星桌布時鐘</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Inter、Cormorant Garamond 與思源黑體以呈現電影字幕與膠捲質感 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400&family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans TC', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            serif: ['Cormorant Garamond', 'Noto Sans TC', 'serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    :root {
+      --overlay-opacity: 0.48;
+      --kenburns-scale: 1.08;
+    }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background-color: #070709;
+      color: #f8fafc;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* 等寬數字，讓時間跳動時不產生水平抖動 */
+    .tabular-clock {
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1, "zero" 1;
+      letter-spacing: -0.03em;
+      line-height: 0.96;
+    }
+
+    /* 電影膠捲微粒與暗角光影層 */
+    .film-grain {
+      background-image: radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 0);
+      background-size: 3px 3px;
+      opacity: 0.35;
+    }
+
+    .cinema-vignette {
+      background:
+        radial-gradient(circle at center, transparent 36%, rgba(4, 4, 6, 0.78) 100%),
+        linear-gradient(to bottom, rgba(4, 4, 6, 0.62) 0%, transparent 18%, transparent 82%, rgba(4, 4, 6, 0.72) 100%);
+    }
+
+    /* Ken Burns 電影鏡頭緩慢推拉動畫 */
+    @keyframes kenBurnsSlow {
+      0% {
+        transform: scale(1) translate3d(0, 0, 0);
+      }
+      50% {
+        transform: scale(var(--kenburns-scale, 1.08)) translate3d(-1.2%, -0.8%, 0);
+      }
+      100% {
+        transform: scale(1) translate3d(0, 0, 0);
+      }
+    }
+
+    .ken-burns-active {
+      animation: kenBurnsSlow 26s ease-in-out infinite;
+    }
+
+    /* 膠捲齒孔裝飾 */
+    .film-perforations {
+      background-image: repeating-linear-gradient(
+        to right,
+        rgba(255, 255, 255, 0.14) 0px,
+        rgba(255, 255, 255, 0.14) 8px,
+        transparent 8px,
+        transparent 22px
+      );
+      height: 6px;
+    }
+
+    /* 隱藏數字輸入框上下箭頭 */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden bg-[#070709] text-slate-100 antialiased">
+
+  <!-- 背景明星桌布層（雙層交叉淡入 + Ken Burns 鏡頭感） -->
+  <div id="wallpaperStage" class="fixed inset-0 z-0 overflow-hidden bg-[#070709]">
+    <img
+      id="wallpaperLayerA"
+      alt="明星桌布圖層 A"
+      class="w-full h-full object-cover object-center opacity-100 transition-opacity duration-1000 ken-burns-active will-change-transform"
+    />
+    <img
+      id="wallpaperLayerB"
+      alt="明星桌布圖層 B"
+      class="fixed inset-0 w-full h-full object-cover object-center opacity-0 transition-opacity duration-1000 ken-burns-active will-change-transform pointer-events-none"
+    />
+
+    <!-- 可調整深度的光影遮罩 -->
+    <div
+      id="toneOverlay"
+      class="fixed inset-0 pointer-events-none transition-opacity duration-500"
+      style="background-color: rgba(5, 5, 8, var(--overlay-opacity));"
+    ></div>
+
+    <!-- 電影暗角與膠捲微粒質感 -->
+    <div class="fixed inset-0 cinema-vignette pointer-events-none"></div>
+    <div class="fixed inset-0 film-grain pointer-events-none"></div>
+  </div>
+
+  <!-- 頂部極簡電影膠捲邊框與齒輪設定按鈕 -->
+  <header class="fixed top-0 inset-x-0 z-30 flex flex-col">
+    <div id="filmTopStrip" class="w-full bg-black/60 backdrop-blur-xs border-b border-white/10 px-4 py-2 sm:px-7">
+      <div class="film-perforations w-full mb-1.5"></div>
+      <div class="flex items-center justify-between gap-3">
+        <!-- 左上角極簡膠捲 Reel 標示 -->
+        <div class="flex items-center gap-2.5 text-[11px] sm:text-xs tracking-[0.22em] uppercase text-white/70 font-medium">
+          <span class="inline-block w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.8)]"></span>
+          <span id="reelStatusText">REEL 01 • CINEMA EDITION</span>
+        </div>
+
+        <!-- 唯一齒輪按鈕：整合所有設定 -->
+        <div class="relative">
+          <button
+            id="settingsGearBtn"
+            type="button"
+            aria-expanded="false"
+            aria-controls="settingsPanel"
+            class="px-3.5 py-1.5 rounded-full bg-black/55 hover:bg-black/80 text-white/90 hover:text-white border border-white/15 backdrop-blur-md text-xs sm:text-sm font-medium flex items-center gap-2 transition-all active:scale-95 cursor-pointer shadow-lg"
+            title="開啟桌布與時鐘設定"
+          >
+            <svg
+              id="gearSvg"
+              class="w-4 h-4 transition-transform duration-300"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0-.33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+            <span>設定</span>
+          </button>
+
+          <!-- 齒輪設定抽屜面板 -->
+          <div
+            id="settingsPanel"
+            class="hidden fixed sm:absolute inset-x-4 sm:inset-x-auto sm:right-0 top-20 sm:top-full sm:mt-2.5 w-auto sm:w-[25rem] max-h-[80vh] overflow-y-auto rounded-2xl bg-neutral-950/92 text-slate-100 border border-white/15 backdrop-blur-xl p-5 shadow-2xl space-y-5 z-40"
+            role="dialog"
+            aria-label="明星桌布與時鐘設定"
+          >
+            <!-- 1. 明星 / 桌布選擇 -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <label for="starSelect" class="text-xs font-semibold tracking-wider uppercase text-amber-300/90">
+                  明星 / 桌布畫面
+                </label>
+                <span id="sheetCountBadge" class="text-[11px] text-neutral-400">
+                  載入中...
+                </span>
+              </div>
+              <select
+                id="starSelect"
+                class="w-full px-3.5 py-2.5 rounded-xl text-sm font-medium bg-neutral-900 border border-white/15 text-white focus:outline-none focus:ring-2 focus:ring-amber-400/70 cursor-pointer"
+              >
+                <option value="0">讀取表格圖片中...</option>
+              </select>
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  id="prevSlideBtn"
+                  type="button"
+                  class="py-2 px-3 rounded-xl text-xs font-semibold bg-neutral-900 hover:bg-neutral-800 border border-white/10 text-neutral-200 transition-colors cursor-pointer"
+                >
+                  ← 上一張畫面
+                </button>
+                <button
+                  id="nextSlideBtn"
+                  type="button"
+                  class="py-2 px-3 rounded-xl text-xs font-semibold bg-neutral-900 hover:bg-neutral-800 border border-white/10 text-neutral-200 transition-colors cursor-pointer"
+                >
+                  下一張畫面 →
+                </button>
+              </div>
+            </div>
+
+            <hr class="border-white/10" />
+
+            <!-- 2. 自動輪播設定 -->
+            <div class="space-y-3">
+              <div class="flex items-center justify-between">
+                <div>
+                  <div class="text-sm font-medium text-white">自動輪播桌布</div>
+                  <div class="text-xs text-neutral-400">依設定秒數自動切換明星畫面</div>
+                </div>
+                <button
+                  id="autoRotateToggleBtn"
+                  type="button"
+                  aria-pressed="true"
+                  class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-400 text-neutral-950 transition-colors cursor-pointer"
+                >
+                  已開啟
+                </button>
+              </div>
+
+              <div>
+                <label for="rotateIntervalInput" class="block text-xs text-neutral-300 mb-1">
+                  輪播間隔（秒，建議 5～3600 秒）
+                </label>
+                <input
+                  id="rotateIntervalInput"
+                  type="number"
+                  min="3"
+                  max="86400"
+                  value="30"
+                  class="w-full px-3.5 py-2 rounded-xl text-sm font-semibold bg-neutral-900 border border-white/15 text-white focus:outline-none focus:ring-2 focus:ring-amber-400/70"
+                />
+              </div>
+            </div>
+
+            <hr class="border-white/10" />
+
+            <!-- 3. 電影光影與構圖設定 -->
+            <div class="space-y-3.5">
+              <div class="text-xs font-semibold tracking-wider uppercase text-amber-300/90">
+                電影光影與構圖
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs text-neutral-300 mb-1">
+                  <span>畫面暗角遮罩濃度</span>
+                  <span id="overlayValueText">48%</span>
+                </div>
+                <input
+                  id="overlayRange"
+                  type="range"
+                  min="0"
+                  max="85"
+                  value="48"
+                  class="w-full accent-amber-400 cursor-pointer"
+                />
+              </div>
+
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label for="fitModeSelect" class="block text-xs text-neutral-300 mb-1">
+                    圖片填滿方式
+                  </label>
+                  <select
+                    id="fitModeSelect"
+                    class="w-full px-3 py-2 rounded-xl text-xs font-medium bg-neutral-900 border border-white/15 text-white focus:outline-none focus:ring-2 focus:ring-amber-400/70 cursor-pointer"
+                  >
+                    <option value="cover" selected>滿版裁切（電影感）</option>
+                    <option value="contain">完整顯示（不裁切）</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label for="clockStyleSelect" class="block text-xs text-neutral-300 mb-1">
+                    中央時鐘字體
+                  </label>
+                  <select
+                    id="clockStyleSelect"
+                    class="w-full px-3 py-2 rounded-xl text-xs font-medium bg-neutral-900 border border-white/15 text-white focus:outline-none focus:ring-2 focus:ring-amber-400/70 cursor-pointer"
+                  >
+                    <option value="cinema-bold" selected>電影海報粗體</option>
+                    <option value="cinema-light">膠捲細線優雅</option>
+                    <option value="serif-editorial">文藝膠捲襯線</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between pt-0.5">
+                <span class="text-xs text-neutral-300">顯示秒數</span>
+                <button
+                  id="showSecondsBtn"
+                  type="button"
+                  aria-pressed="true"
+                  class="px-3 py-1 rounded-lg text-xs font-semibold bg-white/15 text-white border border-white/15 cursor-pointer"
+                >
+                  顯示
+                </button>
+              </div>
+
+              <div class="flex items-center justify-between">
+                <span class="text-xs text-neutral-300">顯示日期與星期</span>
+                <button
+                  id="showDateBtn"
+                  type="button"
+                  aria-pressed="true"
+                  class="px-3 py-1 rounded-lg text-xs font-semibold bg-white/15 text-white border border-white/15 cursor-pointer"
+                >
+                  顯示
+                </button>
+              </div>
+
+              <div class="flex items-center justify-between">
+                <span class="text-xs text-neutral-300">顯示明星片名／標籤</span>
+                <button
+                  id="showCaptionBtn"
+                  type="button"
+                  aria-pressed="true"
+                  class="px-3 py-1 rounded-lg text-xs font-semibold bg-white/15 text-white border border-white/15 cursor-pointer"
+                >
+                  顯示
+                </button>
+              </div>
+
+              <div class="flex items-center justify-between">
+                <span class="text-xs text-neutral-300">鏡頭緩慢推拉（Ken Burns）</span>
+                <button
+                  id="kenBurnsBtn"
+                  type="button"
+                  aria-pressed="true"
+                  class="px-3 py-1 rounded-lg text-xs font-semibold bg-white/15 text-white border border-white/15 cursor-pointer"
+                >
+                  開啟
+                </button>
+              </div>
+            </div>
+
+            <hr class="border-white/10" />
+
+            <!-- 4. CSV 資料來源設定 -->
+            <div class="space-y-2.5">
+              <label for="csvUrlInput" class="block text-xs font-semibold tracking-wider uppercase text-amber-300/90">
+                Google Sheet CSV 來源
+              </label>
+              <input
+                id="csvUrlInput"
+                type="url"
+                class="w-full px-3 py-2 rounded-xl text-xs bg-neutral-900 border border-white/15 text-neutral-200 focus:outline-none focus:ring-2 focus:ring-amber-400/70"
+              />
+              <button
+                id="reloadCsvBtn"
+                type="button"
+                class="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-white text-neutral-950 hover:bg-amber-300 transition-colors cursor-pointer"
+              >
+                重新同步表格圖片
+              </button>
+              <p id="settingsStatusMsg" class="text-xs text-neutral-400 leading-relaxed hidden"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 中央主畫面：極簡電影光影數字時鐘 -->
+  <main class="relative z-10 w-full h-full flex flex-col items-center justify-center px-4 text-center pointer-events-none">
+    <!-- 日期與星期 -->
+    <p
+      id="clockDate"
+      class="text-xs sm:text-sm md:text-base tracking-[0.28em] uppercase text-white/75 font-medium mb-3 sm:mb-4 drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)]"
+    >
+      2026.12.01 • TUESDAY
+    </p>
+
+    <!-- 中央超大數字時鐘 -->
+    <div
+      id="clockDigits"
+      class="tabular-clock font-bold text-white text-[22vw] sm:text-[17vw] md:text-[14vw] lg:text-[11.5rem] drop-shadow-[0_10px_38px_rgba(0,0,0,0.85)] transition-all duration-300"
+    >
+      11:51:00
+    </div>
+
+    <!-- 底部極簡明星字幕標籤 -->
+    <div id="starCaptionWrap" class="mt-5 sm:mt-7 flex flex-col items-center gap-1 transition-opacity duration-500">
+      <div class="w-10 h-[1px] bg-amber-300/70 mb-1.5"></div>
+      <p
+        id="starCaptionTitle"
+        class="font-serif italic text-lg sm:text-2xl tracking-wide text-amber-200/95 drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]"
+      >
+        Starlight Frame
+      </p>
+    </div>
+  </main>
+
+  <!-- 底部極簡電影膠捲齒孔邊框 -->
+  <footer id="filmBottomStrip" class="fixed bottom-0 inset-x-0 z-20 bg-black/55 border-t border-white/10 px-4 py-2 sm:px-7 pointer-events-none">
+    <div class="film-perforations w-full"></div>
+  </footer>
+
+  <script>
+    /**
+     * 電影光影膠捲版・明星桌布與中央數字時鐘
+     * 從指定的 Google Sheet CSV 網址動態解析明星名稱與圖片連結，
+     * 支援雙圖層交叉淡入、Ken Burns 鏡頭推拉、自動輪播、光影遮罩與全功能齒輪設定。
+     */
+    (function () {
+      'use strict';
+
+      const DEFAULT_CSV_URL =
+        'https://docs.google.com/spreadsheets/d/e/2PACX-1vT9JF9A2Y3CDR_-I79Qj0M5lTnlZcZOSS26N1hduYRx8iux5Xj-dpezcPK-Wk_55D72mFLYJTbv9BOg/pub?output=csv';
+
+      // 當 CSV 無法連線或暫時無有效圖片時的備援光影畫面（皆為 SVG 向量資料，不依賴外部圖片網址）
+      const FALLBACK_SLIDES = [
+        {
+          name: 'Cinema Noir • 光影膠捲 01',
+          url:
+            'data:image/svg+xml;charset=UTF-8,' +
+            encodeURIComponent(`
+              <svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+                <defs>
+                  <radialGradient id="g1" cx="50%" cy="42%" r="65%">
+                    <stop offset="0%" stop-color="#3b2f2f"/>
+                    <stop offset="55%" stop-color="#18161a"/>
+                    <stop offset="100%" stop-color="#070709"/>
+                  </radialGradient>
+                </defs>
+                <rect width="1920" height="1080" fill="url(#g1)"/>
+                <circle cx="960" cy="460" r="240" fill="#f59e0b" opacity="0.08"/>
+                <rect x="140" y="120" width="1640" height="840" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="2"/>
+              </svg>
+            `),
+        },
+        {
+          name: 'Golden Hour • 電影幕後 02',
+          url:
+            'data:image/svg+xml;charset=UTF-8,' +
+            encodeURIComponent(`
+              <svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+                <defs>
+                  <linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#291d2e"/>
+                    <stop offset="50%" stop-color="#171923"/>
+                    <stop offset="100%" stop-color="#08080c"/>
+                  </linearGradient>
+                </defs>
+                <rect width="1920" height="1080" fill="url(#g2)"/>
+                <circle cx="1280" cy="340" r="300" fill="#fbbf24" opacity="0.09"/>
+                <circle cx="640" cy="700" r="260" fill="#a78bfa" opacity="0.07"/>
+              </svg>
+            `),
+        },
+      ];
+
+      // 應用程式狀態
+      const state = {
+        csvUrl: DEFAULT_CSV_URL,
+        slides: [],
+        currentIndex: 0,
+        activeLayer: 'A', // 'A' | 'B'
+        autoRotate: true,
+        rotateSeconds: 30,
+        overlayPercent: 48,
+        fitMode: 'cover',          // 'cover' | 'contain'
+        clockStyle: 'cinema-bold', // 'cinema-bold' | 'cinema-light' | 'serif-editorial'
+        showSeconds: true,
+        showDate: true,
+        showCaption: true,
+        kenBurns: true,
+      };
+
+      // DOM 元素參照
+      const wallpaperLayerA = document.getElementById('wallpaperLayerA');
+      const wallpaperLayerB = document.getElementById('wallpaperLayerB');
+      const toneOverlay = document.getElementById('toneOverlay');
+      const reelStatusText = document.getElementById('reelStatusText');
+      const clockDate = document.getElementById('clockDate');
+      const clockDigits = document.getElementById('clockDigits');
+      const starCaptionWrap = document.getElementById('starCaptionWrap');
+      const starCaptionTitle = document.getElementById('starCaptionTitle');
+
+      const settingsGearBtn = document.getElementById('settingsGearBtn');
+      const settingsPanel = document.getElementById('settingsPanel');
+      const gearSvg = document.getElementById('gearSvg');
+
+      const starSelect = document.getElementById('starSelect');
+      const sheetCountBadge = document.getElementById('sheetCountBadge');
+      const prevSlideBtn = document.getElementById('prevSlideBtn');
+      const nextSlideBtn = document.getElementById('nextSlideBtn');
+
+      const autoRotateToggleBtn = document.getElementById('autoRotateToggleBtn');
+      const rotateIntervalInput = document.getElementById('rotateIntervalInput');
+      const overlayRange = document.getElementById('overlayRange');
+      const overlayValueText = document.getElementById('overlayValueText');
+      const fitModeSelect = document.getElementById('fitModeSelect');
+      const clockStyleSelect = document.getElementById('clockStyleSelect');
+      const showSecondsBtn = document.getElementById('showSecondsBtn');
+      const showDateBtn = document.getElementById('showDateBtn');
+      const showCaptionBtn = document.getElementById('showCaptionBtn');
+      const kenBurnsBtn = document.getElementById('kenBurnsBtn');
+
+      const csvUrlInput = document.getElementById('csvUrlInput');
+      const reloadCsvBtn = document.getElementById('reloadCsvBtn');
+      const settingsStatusMsg = document.getElementById('settingsStatusMsg');
+
+      let rotateTimerId = null;
+
+      /**
+       * 顯示設定面板內的狀態提示
+       * @param {string} text
+       * @param {'info'|'ok'|'warn'} kind
+       */
+      function showStatusMessage(text, kind = 'info') {
+        settingsStatusMsg.textContent = text;
+        settingsStatusMsg.className = 'text-xs leading-relaxed ';
+        if (kind === 'ok') {
+          settingsStatusMsg.className += 'text-emerald-300';
+        } else if (kind === 'warn') {
+          settingsStatusMsg.className += 'text-amber-300';
+        } else {
+          settingsStatusMsg.className += 'text-neutral-400';
+        }
+        settingsStatusMsg.classList.remove('hidden');
+      }
+
+      /**
+       * 支援引號與逗號的 CSV 行解析器
+       * @param {string} csvText
+       * @returns {string[][]}
+       */
+      function parseCsvRows(csvText) {
+        const rows = [];
+        let currentRow = [];
+        let currentField = '';
+        let inQuotes = false;
+
+        const normalized = csvText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+
+        for (let i = 0; i < normalized.length; i += 1) {
+          const ch = normalized[i];
+          const nextCh = normalized[i + 1];
+
+          if (inQuotes) {
+            if (ch === '"' && nextCh === '"') {
+              currentField += '"';
+              i += 1;
+            } else if (ch === '"') {
+              inQuotes = false;
+            } else {
+              currentField += ch;
+            }
+          } else if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ',') {
+            currentRow.push(currentField.trim());
+            currentField = '';
+          } else if (ch === '\n') {
+            currentRow.push(currentField.trim());
+            rows.push(currentRow);
+            currentRow = [];
+            currentField = '';
+          } else {
+            currentField += ch;
+          }
+        }
+
+        if (currentField.length > 0 || currentRow.length > 0) {
+          currentRow.push(currentField.trim());
+          rows.push(currentRow);
+        }
+
+        return rows;
+      }
+
+      /**
+       * 轉換 Google Drive 分享連結為可直接載入的圖片網址（若適用）
+       * @param {string} rawUrl
+       * @returns {string}
+       */
+      function normalizeImageUrl(rawUrl) {
+        const cleaned = rawUrl.trim();
+        if (!cleaned) return '';
+
+        // 處理 Google Drive /file/d/<ID>/view 格式
+        const driveFileMatch = cleaned.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+        if (driveFileMatch && driveFileMatch[1]) {
+          return `https://drive.google.com/uc?export=view&id=${driveFileMatch[1]}`;
+        }
+
+        // 處理 Google Drive open?id=<ID> 格式
+        const driveOpenMatch = cleaned.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/);
+        if (driveOpenMatch && driveOpenMatch[1]) {
+          return `https://drive.google.com/uc?export=view&id=${driveOpenMatch[1]}`;
+        }
+
+        return cleaned;
+      }
+
+      /**
+       * 判斷字串是否像有效圖片連結
+       * @param {string} val
+       * @returns {boolean}
+       */
+      function looksLikeImageUrl(val) {
+        if (!val) return false;
+        const lower = val.toLowerCase();
+        if (lower.startsWith('http://') || lower.startsWith('https://') || lower.startsWith('data:image/')) {
+          return true;
+        }
+        return /\.(jpe?g|png|webp|gif|avif|bmp|svg)(\?.*)?$/i.test(lower);
+      }
+
+      /**
+       * 從 CSV 表格列中智慧擷取明星名稱與圖片連結
+       * @param {string[][]} rows
+       * @returns {{ name: string, url: string }[]}
+       */
+      function extractSlidesFromRows(rows) {
+        if (!Array.isArray(rows) || rows.length === 0) return [];
+
+        const slides = [];
+        rows.forEach((cols, rowIdx) => {
+          const nonEmptyCols = cols.map((c) => (c || '').trim()).filter(Boolean);
+          if (nonEmptyCols.length === 0) return;
+
+          // 尋找圖片網址欄位
+          let urlIndex = nonEmptyCols.findIndex((cell) => looksLikeImageUrl(cell));
+          if (urlIndex === -1) return;
+
+          const imageUrl = normalizeImageUrl(nonEmptyCols[urlIndex]);
+          if (!imageUrl) return;
+
+          // 尋找明星名稱 / 標題欄位（優先取圖片欄位前方的文字欄，其次取其他非網址欄）
+          let titleText = '';
+          for (let i = 0; i < nonEmptyCols.length; i += 1) {
+            if (i === urlIndex) continue;
+            const candidate = nonEmptyCols[i];
+            if (!looksLikeImageUrl(candidate)) {
+              titleText = candidate;
+              break;
+            }
+          }
+
+          // 若第一列是表頭且沒有名稱，略過
+          if (!titleText && rowIdx === 0 && nonEmptyCols[urlIndex].toLowerCase().includes('url')) {
+            return;
+          }
+
+          slides.push({
+            name: titleText || `Star Frame ${String(slides.length + 1).padStart(2, '0')}`,
+            url: imageUrl,
+          });
+        });
+
+        return slides;
+      }
+
+      /**
+       * 填充下拉選單中的明星 / 桌布項目
+       */
+      function populateStarSelect() {
+        starSelect.innerHTML = '';
+        state.slides.forEach((slide, idx) => {
+          const opt = document.createElement('option');
+          opt.value = String(idx);
+          opt.textContent = `${String(idx + 1).padStart(2, '0')}. ${slide.name}`;
+          if (idx === state.currentIndex) {
+            opt.selected = true;
+          }
+          starSelect.appendChild(opt);
+        });
+        sheetCountBadge.textContent = `共 ${state.slides.length} 張畫面`;
+      }
+
+      /**
+       * 切換至指定索引的明星桌布，採用雙圖層交叉淡入
+       * @param {number} index
+       */
+      function showSlide(index) {
+        if (!state.slides.length) return;
+        const total = state.slides.length;
+        state.currentIndex = ((index % total) + total) % total;
+
+        const currentSlide = state.slides[state.currentIndex];
+        starSelect.value = String(state.currentIndex);
+        starCaptionTitle.textContent = currentSlide.name;
+        reelStatusText.textContent = `REEL ${String(state.currentIndex + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')} • CINEMA EDITION`;
+
+        const incomingLayer = state.activeLayer === 'A' ? wallpaperLayerB : wallpaperLayerA;
+        const outgoingLayer = state.activeLayer === 'A' ? wallpaperLayerA : wallpaperLayerB;
+
+        const probe = new Image();
+        probe.onload = () => {
+          incomingLayer.src = currentSlide.url;
+          incomingLayer.alt = currentSlide.name;
+          incomingLayer.classList.remove('opacity-0');
+          incomingLayer.classList.add('opacity-100');
+
+          outgoingLayer.classList.remove('opacity-100');
+          outgoingLayer.classList.add('opacity-0');
+
+          state.activeLayer = state.activeLayer === 'A' ? 'B' : 'A';
+        };
+        probe.onerror = () => {
+          // 圖片載入失敗時自動跳下一張，避免卡在破圖
+          if (total > 1) {
+            const nextIdx = (state.currentIndex + 1) % total;
+            if (nextIdx !== index) {
+              state.currentIndex = nextIdx;
+              const fallbackSlide = state.slides[nextIdx];
+              incomingLayer.src = fallbackSlide.url;
+              incomingLayer.alt = fallbackSlide.name;
+              incomingLayer.classList.remove('opacity-0');
+              incomingLayer.classList.add('opacity-100');
+              outgoingLayer.classList.remove('opacity-100');
+              outgoingLayer.classList.add('opacity-0');
+              state.activeLayer = state.activeLayer === 'A' ? 'B' : 'A';
+              starCaptionTitle.textContent = fallbackSlide.name;
+              starSelect.value = String(nextIdx);
+              reelStatusText.textContent = `REEL ${String(nextIdx + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')} • CINEMA EDITION`;
+            }
+          }
+        };
+        probe.src = currentSlide.url;
+      }
+
+      /**
+       * 重啟或停止自動輪播計時器
+       */
+      function resetAutoRotateTimer() {
+        if (rotateTimerId !== null) {
+          clearInterval(rotateTimerId);
+          rotateTimerId = null;
+        }
+        if (state.autoRotate && state.slides.length > 1) {
+          const ms = Math.max(3, state.rotateSeconds) * 1000;
+          rotateTimerId = setInterval(() => {
+            showSlide(state.currentIndex + 1);
+          }, ms);
+        }
+      }
+
+      /**
+       * 同步光影、填滿、字體與顯示開關到畫面
+       */
+      function applyVisualSettings() {
+        // 暗角遮罩濃度
+        const alpha = (state.overlayPercent / 100).toFixed(2);
+        toneOverlay.style.backgroundColor = `rgba(5, 5, 8, ${alpha})`;
+        overlayValueText.textContent = `${state.overlayPercent}%`;
+
+        // 圖片填滿方式
+        [wallpaperLayerA, wallpaperLayerB].forEach((layer) => {
+          layer.classList.remove('object-cover', 'object-contain', 'ken-burns-active');
+          layer.classList.add(state.fitMode === 'contain' ? 'object-contain' : 'object-cover');
+          if (state.kenBurns) {
+            layer.classList.add('ken-burns-active');
+          }
+        });
+
+        // 時鐘字體風格
+        clockDigits.classList.remove('font-sans', 'font-serif', 'font-light', 'font-bold');
+        if (state.clockStyle === 'cinema-light') {
+          clockDigits.classList.add('font-sans', 'font-light');
+        } else if (state.clockStyle === 'serif-editorial') {
+          clockDigits.classList.add('font-serif', 'font-semibold');
+        } else {
+          clockDigits.classList.add('font-sans', 'font-bold');
+        }
+
+        // 顯示開關狀態
+        clockDate.classList.toggle('hidden', !state.showDate);
+        starCaptionWrap.classList.toggle('hidden', !state.showCaption);
+
+        // 更新設定面板按鈕文字與樣式
+        updateToggleBtnStyle(autoRotateToggleBtn, state.autoRotate, '已開啟', '已關閉', true);
+        updateToggleBtnStyle(showSecondsBtn, state.showSeconds, '顯示', '隱藏', false);
+        updateToggleBtnStyle(showDateBtn, state.showDate, '顯示', '隱藏', false);
+        updateToggleBtnStyle(showCaptionBtn, state.showCaption, '顯示', '隱藏', false);
+        updateToggleBtnStyle(kenBurnsBtn, state.kenBurns, '開啟', '關閉', false);
+      }
+
+      /**
+       * 更新開關按鈕視覺狀態
+       */
+      function updateToggleBtnStyle(btn, active, onText, offText, isPrimary) {
+        btn.setAttribute('aria-pressed', String(active));
+        btn.textContent = active ? onText : offText;
+
+        if (isPrimary) {
+          btn.className = active
+            ? 'px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-400 text-neutral-950 transition-colors cursor-pointer'
+            : 'px-3 py-1.5 rounded-xl text-xs font-bold bg-neutral-800 text-neutral-300 border border-white/10 transition-colors cursor-pointer';
+        } else {
+          btn.className = active
+            ? 'px-3 py-1 rounded-lg text-xs font-semibold bg-amber-400/20 text-amber-200 border border-amber-400/40 cursor-pointer'
+            : 'px-3 py-1 rounded-lg text-xs font-semibold bg-neutral-800 text-neutral-400 border border-white/10 cursor-pointer';
+        }
+      }
+
+      /**
+       * 更新中央數字時鐘與日期
+       */
+      function updateClock() {
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+
+        const hh = pad(now.getHours());
+        const mm = pad(now.getMinutes());
+        const ss = pad(now.getSeconds());
+
+        clockDigits.textContent = state.showSeconds ? `${hh}:${mm}:${ss}` : `${hh}:${mm}`;
+
+        if (state.showDate) {
+          const year = now.getFullYear();
+          const month = pad(now.getMonth() + 1);
+          const day = pad(now.getDate());
+          const weekdays = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+          const zhWeekdays = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+          clockDate.textContent = `${year}.${month}.${day} • ${weekdays[now.getDay()]} (${zhWeekdays[now.getDay()]})`;
+        }
+      }
+
+      /**
+       * 從 Google Sheet CSV 網址抓取並載入圖片清單
+       * @param {string} targetUrl
+       */
+      async function loadSlidesFromCsv(targetUrl) {
+        const urlToFetch = (targetUrl || '').trim() || DEFAULT_CSV_URL;
+        state.csvUrl = urlToFetch;
+        csvUrlInput.value = urlToFetch;
+        showStatusMessage('正在同步 Google Sheet 表格圖片...', 'info');
+
+        try {
+          const response = await fetch(urlToFetch, { cache: 'no-store' });
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+          const csvText = await response.text();
+          const rows = parseCsvRows(csvText);
+          const parsedSlides = extractSlidesFromRows(rows);
+
+          if (parsedSlides.length > 0) {
+            state.slides = parsedSlides;
+            state.currentIndex = 0;
+            populateStarSelect();
+            showSlide(0);
+            resetAutoRotateTimer();
+            showStatusMessage(`已成功載入 ${parsedSlides.length} 張明星桌布畫面。`, 'ok');
+          } else {
+            state.slides = FALLBACK_SLIDES;
+            state.currentIndex = 0;
+            populateStarSelect();
+            showSlide(0);
+            resetAutoRotateTimer();
+            showStatusMessage('表格中未偵測到可用圖片連結，已啟用內建電影光影桌布。', 'warn');
+          }
+        } catch (err) {
+          state.slides = FALLBACK_SLIDES;
+          state.currentIndex = 0;
+          populateStarSelect();
+          showSlide(0);
+          resetAutoRotateTimer();
+          showStatusMessage('無法直接讀取 CSV 來源，已啟用內建電影光影桌布（可於上方重新同步）。', 'warn');
+        }
+      }
+
+      /**
+       * 切換齒輪設定抽屜
+       */
+      function toggleSettingsPanel() {
+        const isHidden = settingsPanel.classList.contains('hidden');
+        if (isHidden) {
+          settingsPanel.classList.remove('hidden');
+          settingsGearBtn.setAttribute('aria-expanded', 'true');
+          gearSvg.classList.add('rotate-90');
+        } else {
+          closeSettingsPanel();
+        }
+      }
+
+      function closeSettingsPanel() {
+        settingsPanel.classList.add('hidden');
+        settingsGearBtn.setAttribute('aria-expanded', 'false');
+        gearSvg.classList.remove('rotate-90');
+      }
+
+      // 事件綁定
+      settingsGearBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleSettingsPanel();
+      });
+
+      document.addEventListener('click', (e) => {
+        if (settingsPanel.classList.contains('hidden')) return;
+        if (!settingsPanel.contains(e.target) && !settingsGearBtn.contains(e.target)) {
+          closeSettingsPanel();
+        }
+      });
+
+      starSelect.addEventListener('change', () => {
+        const idx = parseInt(starSelect.value, 10);
+        if (!Number.isNaN(idx)) {
+          showSlide(idx);
+          resetAutoRotateTimer();
+        }
+      });
+
+      prevSlideBtn.addEventListener('click', () => {
+        showSlide(state.currentIndex - 1);
+        resetAutoRotateTimer();
+      });
+
+      nextSlideBtn.addEventListener('click', () => {
+        showSlide(state.currentIndex + 1);
+        resetAutoRotateTimer();
+      });
+
+      autoRotateToggleBtn.addEventListener('click', () => {
+        state.autoRotate = !state.autoRotate;
+        applyVisualSettings();
+        resetAutoRotateTimer();
+      });
+
+      rotateIntervalInput.addEventListener('change', () => {
+        const val = parseInt(rotateIntervalInput.value, 10);
+        const clamped = Number.isNaN(val) ? 30 : Math.max(3, Math.min(86400, val));
+        state.rotateSeconds = clamped;
+        rotateIntervalInput.value = String(clamped);
+        resetAutoRotateTimer();
+      });
+
+      overlayRange.addEventListener('input', () => {
+        const val = parseInt(overlayRange.value, 10);
+        state.overlayPercent = Number.isNaN(val) ? 48 : Math.max(0, Math.min(85, val));
+        applyVisualSettings();
+      });
+
+      fitModeSelect.addEventListener('change', () => {
+        state.fitMode = fitModeSelect.value === 'contain' ? 'contain' : 'cover';
+        applyVisualSettings();
+      });
+
+      clockStyleSelect.addEventListener('change', () => {
+        state.clockStyle = clockStyleSelect.value;
+        applyVisualSettings();
+      });
+
+      showSecondsBtn.addEventListener('click', () => {
+        state.showSeconds = !state.showSeconds;
+        applyVisualSettings();
+        updateClock();
+      });
+
+      showDateBtn.addEventListener('click', () => {
+        state.showDate = !state.showDate;
+        applyVisualSettings();
+        updateClock();
+      });
+
+      showCaptionBtn.addEventListener('click', () => {
+        state.showCaption = !state.showCaption;
+        applyVisualSettings();
+      });
+
+      kenBurnsBtn.addEventListener('click', () => {
+        state.kenBurns = !state.kenBurns;
+        applyVisualSettings();
+      });
+
+      reloadCsvBtn.addEventListener('click', () => {
+        loadSlidesFromCsv(csvUrlInput.value);
+      });
+
+      document.addEventListener('keydown', (e) => {
+        const tag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
+        if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+
+        if (e.key === 'Escape') {
+          closeSettingsPanel();
+        } else if (e.key === 'ArrowRight') {
+          showSlide(state.currentIndex + 1);
+          resetAutoRotateTimer();
+        } else if (e.key === 'ArrowLeft') {
+          showSlide(state.currentIndex - 1);
+          resetAutoRotateTimer();
+        }
+      });
+
+      // 初始化
+      applyVisualSettings();
+      updateClock();
+      setInterval(updateClock, 250);
+      loadSlidesFromCsv(DEFAULT_CSV_URL);
+    })();
+  </script>
+</body>
+</html>
